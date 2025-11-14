@@ -208,8 +208,6 @@ function addWordToSentence(text, pauseAfter = false) {
     newWord.pauseAfter = pauseAfter;
     builtSentence.push(newWord);
     updateCurrentSentenceDisplay();
-
-    console.log(builtSentence);
 }
 
 function showWordPopup(event, wordIndex) {
@@ -287,14 +285,11 @@ spaceBtn.addEventListener("click", () => {
     if (currentTypedWord.trim() !== "") {
         const trimmed = currentTypedWord.trim();
         const lastLetter = trimmed[trimmed.length - 1];
-        console.log(trimmed);
-        console.log("lastletter: " + lastLetter);
 
         if (lastLetter === ",") {
-            word = trimmed.slice(0, -1);
-            addWordToSentence(word, pauseAfter = true);
+            const word = trimmed.slice(0, -1);
+            addWordToSentence(word, true);
             updateCurrentSentenceDisplay();
-            console.log(word);
         }
 
         else {
@@ -311,7 +306,7 @@ spaceBtn.addEventListener("click", () => {
 
 });
 
-playBtn.addEventListener('click', () => {
+playBtn.addEventListener('click', async () => {
     if (currentTypedWord.trim() !== "") {
         // User typed something but never submitted it → submit it now
         addWordToSentence(currentTypedWord.trim());
@@ -322,12 +317,27 @@ playBtn.addEventListener('click', () => {
     const ssml = buildSSMLFromSentence();
 
     if (ssml.length === 0) {
-        console.error('Cannot play an empty sentence!');
+        showErrorMessage('Please type a sentence before playing.');
         return; // Stop if nothing to speak
     }
 
-    speakSentence(ssml);
-    console.log("Generated SSML:", ssml);
+    // Disable play button and show loading state
+    playBtn.disabled = true;
+    playBtn.classList.add('loading');
+    const originalHTML = playBtn.innerHTML;
+    playBtn.innerHTML = '<span style="font-size: 14px;">Loading...</span>';
+
+    try {
+        await speakSentence(ssml);
+    } catch (error) {
+        showErrorMessage('Could not generate speech. Please check your connection and try again.');
+        console.error('Error in play handler:', error);
+    } finally {
+        // Re-enable play button
+        playBtn.disabled = false;
+        playBtn.classList.remove('loading');
+        playBtn.innerHTML = originalHTML;
+    }
 });
 
 
@@ -441,10 +451,6 @@ function toggleEmotion(selected) {
             wordButton.classList.add(cssClass);
         }
     });
-
-
-
-    console.log("Active Emotion: ", selected)
 }
 
 
@@ -463,11 +469,29 @@ function disableEmotionButtons() {
     emotionButtons.forEach(btn => {
         btn.disabled = true;
     })
-
-    console.log("Disabled Buttons");
 }
 
 ////////////* FUNCTIONS/////////////
+
+// User feedback functions
+function showMessage(message, type = 'error') {
+    const banner = document.createElement('div');
+    banner.className = type === 'error' ? 'error-banner' : 'success-banner';
+    banner.textContent = message;
+    document.body.appendChild(banner);
+
+    setTimeout(() => {
+        banner.remove();
+    }, 5000);
+}
+
+function showErrorMessage(message) {
+    showMessage(message, 'error');
+}
+
+function showSuccessMessage(message) {
+    showMessage(message, 'success');
+}
 
 async function speakSentence(sentence) {
     try {
@@ -480,11 +504,15 @@ async function speakSentence(sentence) {
         });
 
         if (!response.ok) {
-            throw new Error('Failed to generate audio');
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.message || 'Failed to generate audio');
         }
 
         const marks = await getSpeechMarks(sentence);
-        console.log("Speech Marks:", marks);
+
+        if (!marks || marks.length === 0) {
+            console.warn('No speech marks returned, animations may not sync properly');
+        }
 
         const arrayBuffer = await response.arrayBuffer(); // Get raw audio bytes
         const blob = new Blob([arrayBuffer], { type: 'audio/mpeg' }); // Wrap into a playable blob
@@ -550,38 +578,43 @@ async function speakSentence(sentence) {
             }, mark.time);
         });
 
-        audio.play(); // Play it!
+        await audio.play(); // Play it!
 
     } catch (error) {
         console.error('Error speaking sentence:', error);
-        console.log("SSML being sent to Polly:", sentence);
+        // Re-throw the error so it can be caught by the caller
+        throw error;
     }
 }
 
 async function getSpeechMarks(text) {
-    const res = await fetch('/api/speechMark', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
-    });
-    console.log("📡 Raw response from /api/speechMark:", res);
+    try {
+        const res = await fetch('/api/speechMark', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text }),
+        });
 
-    if (!res.ok) {
-        console.error("Failed to fetch speech marks");
+        if (!res.ok) {
+            const errorData = await res.json().catch(() => ({}));
+            console.error("Failed to fetch speech marks:", errorData.message);
+            return [];
+        }
+
+        const json = await res.json();
+
+        const { marks } = json;
+
+        if (!marks) {
+            console.error("Speech marks missing in response");
+            return [];
+        }
+
+        return marks;
+    } catch (error) {
+        console.error("Error fetching speech marks:", error);
         return [];
     }
-
-    const json = await res.json();
-    console.log("Parsed JSON: ", json);
-
-    const { marks } = json;
-
-    if (!marks) {
-        console.error("Speech marks missing in response");
-        return [];
-    }
-
-    return marks;
 }
 
 
@@ -633,7 +666,6 @@ function buildSSMLFromSentence() {
 
                 if (effects[effect] && effectsConfig[effect]?.prosody) {
                     prosodyAttributes.push(effectsConfig[effect].prosody);
-                    console.log(prosodyAttributes);
                 }
             }
         }
@@ -670,7 +702,6 @@ function updateCurrentSentenceDisplay() {
         // Add effects visual cues
         for (const key in effectsConfig) {
             wordButton.classList.remove(`${key}-effect`);
-            console.log('Checking key:', key, 'value:', wordObj[key]);
 
             if (wordObj[key]) {
                 wordButton.classList.add(`${key}-effect`);
@@ -681,7 +712,6 @@ function updateCurrentSentenceDisplay() {
         wordButton.addEventListener('click', (event) => {
             event.stopPropagation();
             showWordPopup(event, index);
-            console.log(`Word clicked: ${wordObj.text}`)
         });
 
 

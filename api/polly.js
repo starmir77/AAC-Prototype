@@ -1,6 +1,13 @@
 //import { PollyClient, SynthesizeSpeechCommand } from "@aws-sdk/client-polly";
 const { PollyClient, SynthesizeSpeechCommand } = require("@aws-sdk/client-polly");
 
+// Validate required environment variables
+const requiredEnvVars = ['AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'];
+for (const varName of requiredEnvVars) {
+  if (!process.env[varName]) {
+    throw new Error(`Missing required environment variable: ${varName}. Please check your .env configuration.`);
+  }
+}
 
 const polly = new PollyClient({
   region: process.env.AWS_REGION,
@@ -17,8 +24,25 @@ module.exports =  async function handler(req, res) {
 
   const { text } = req.body;
 
-  if (!text) {
-    return res.status(400).json({ message: "No text provided" });
+  // Input validation
+  if (!text || typeof text !== 'string') {
+    return res.status(400).json({ message: "Invalid text format. Text must be a string." });
+  }
+
+  // AWS Polly has a 3,000 character limit for SSML
+  const MAX_TEXT_LENGTH = 3000;
+  if (text.length > MAX_TEXT_LENGTH) {
+    return res.status(400).json({
+      message: `Text too long. Maximum ${MAX_TEXT_LENGTH} characters allowed.`
+    });
+  }
+
+  // Validate SSML format
+  const SSML_REGEX = /^<speak>.*<\/speak>$/s;
+  if (!SSML_REGEX.test(text.trim())) {
+    return res.status(400).json({
+      message: "Invalid SSML format. Text must be wrapped in <speak> tags."
+    });
   }
 
   const command = new SynthesizeSpeechCommand({
