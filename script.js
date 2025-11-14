@@ -214,6 +214,7 @@ function showWordPopup(event, wordIndex) {
     const popup = document.getElementById('wordPopup');
 
     popup.classList.remove('hidden'); // Make popup visible
+    popup.setAttribute('aria-modal', 'true'); // Announce as modal to screen readers
 
     const rect = event.target.getBoundingClientRect();
     popup.style.left = `${rect.left + window.scrollX}px`;
@@ -229,13 +230,18 @@ function showWordPopup(event, wordIndex) {
         popupBtn.classList.remove('popup-effect-active');
         popupBtn.disabled = false;
 
-
-        if (builtSentence[wordIndex][effect]) {
+        const isActive = builtSentence[wordIndex][effect];
+        if (isActive) {
             popupBtn.classList.add('popup-effect-active');
         }
 
+        // Update aria-pressed state
+        popupBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
         popupBtn.disabled = false;
     }
+
+    // Announce to screen readers
+    announceToScreenReader(`Editing word: ${builtSentence[wordIndex].text}`);
 }
 
 window.addEventListener('resize', () => {
@@ -254,6 +260,7 @@ window.addEventListener('resize', () => {
 function hideWordPopup() {
     const popup = document.getElementById('wordPopup');
     popup.classList.add('hidden');
+    popup.setAttribute('aria-modal', 'false');
     currentPopupWordIndex = null; // Reset
 }
 
@@ -409,7 +416,7 @@ document.addEventListener('click', (event) => {
     }
 });
 
-// Toggle Emotion Function - 
+// Toggle Emotion Function -
 
 function toggleEmotion(selected) {
 
@@ -423,8 +430,10 @@ function toggleEmotion(selected) {
         sentenceEmotions[selected] = true;
     }
 
+    // Update all emotion buttons
     document.querySelectorAll('.emotion-Btn').forEach(btn => {
-        btn.classList.remove('is-active')
+        btn.classList.remove('is-active');
+        btn.setAttribute('aria-pressed', 'false');
     });
 
     if (!isCurrentlyActive) {
@@ -433,8 +442,13 @@ function toggleEmotion(selected) {
             const activeBtn = document.getElementById(activeBtnId);
             if (activeBtn) {
                 activeBtn.classList.add('is-active');
+                activeBtn.setAttribute('aria-pressed', 'true');
             }
         }
+        // Announce to screen readers
+        announceToScreenReader(`${selected} emotion applied to sentence`);
+    } else {
+        announceToScreenReader(`Emotion removed from sentence`);
     }
 
     const allWordButtons = document.querySelectorAll('.sentence-word');
@@ -473,6 +487,44 @@ function disableEmotionButtons() {
 
 ////////////* FUNCTIONS/////////////
 
+// Audio cache for frequently used phrases
+const audioCache = new Map();
+const MAX_CACHE_SIZE = 50;
+
+function getCacheKey(ssml) {
+    // Use the SSML text as the cache key
+    return btoa(encodeURIComponent(ssml)); // Base64 encode for safe key
+}
+
+function getCachedAudio(ssml) {
+    const key = getCacheKey(ssml);
+    return audioCache.get(key);
+}
+
+function setCachedAudio(ssml, audioData, marks) {
+    const key = getCacheKey(ssml);
+
+    // Implement LRU cache - remove oldest entry if at max size
+    if (audioCache.size >= MAX_CACHE_SIZE) {
+        const firstKey = audioCache.keys().next().value;
+        audioCache.delete(firstKey);
+    }
+
+    audioCache.set(key, { audioData, marks, timestamp: Date.now() });
+}
+
+// Screen reader announcement helper
+function announceToScreenReader(message) {
+    const announcer = document.getElementById('sr-announcements');
+    if (announcer) {
+        announcer.textContent = message;
+        // Clear after a short delay so repeated messages are announced
+        setTimeout(() => {
+            announcer.textContent = '';
+        }, 1000);
+    }
+}
+
 // User feedback functions
 function showMessage(message, type = 'error') {
     const banner = document.createElement('div');
@@ -495,30 +547,46 @@ function showSuccessMessage(message) {
 
 async function speakSentence(sentence) {
     try {
-        const response = await fetch('/api/polly', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ text: sentence })
-        });
+        let audioData, marks;
 
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.message || 'Failed to generate audio');
+        // Check cache first
+        const cached = getCachedAudio(sentence);
+        if (cached) {
+            audioData = cached.audioData;
+            marks = cached.marks;
+        } else {
+            // Fetch from API if not cached
+            const response = await fetch('/api/synthesize', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ text: sentence })
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.message || 'Failed to generate audio');
+            }
+
+            const data = await response.json();
+            audioData = data.audio;
+            marks = data.marks;
+
+            // Cache the result for future use
+            setCachedAudio(sentence, audioData, marks);
         }
-
-        const marks = await getSpeechMarks(sentence);
 
         if (!marks || marks.length === 0) {
             console.warn('No speech marks returned, animations may not sync properly');
         }
 
-        const arrayBuffer = await response.arrayBuffer(); // Get raw audio bytes
-        const blob = new Blob([arrayBuffer], { type: 'audio/mpeg' }); // Wrap into a playable blob
-        const url = URL.createObjectURL(blob); // Create temporary URL
+        // Convert audio array back to Uint8Array
+        const audioArray = new Uint8Array(audioData);
+        const blob = new Blob([audioArray], { type: 'audio/mpeg' });
+        const url = URL.createObjectURL(blob);
 
-        const audio = new Audio(url); // Create Audio element
+        const audioElement = new Audio(url);
 
         // Word Counters to avoid double animations of repeated words
         const wordCounters = {};
@@ -578,7 +646,7 @@ async function speakSentence(sentence) {
             }, mark.time);
         });
 
-        await audio.play(); // Play it!
+        await audioElement.play(); // Play it!
 
     } catch (error) {
         console.error('Error speaking sentence:', error);
@@ -690,6 +758,8 @@ function updateCurrentSentenceDisplay() {
         // Create word buttons
         const wordButton = document.createElement('button');
         wordButton.classList.add('sentence-word');
+        wordButton.setAttribute('role', 'listitem');
+        wordButton.setAttribute('aria-label', `Word: ${wordObj.text}. Click to edit effects.`);
         wordButton.innerText = wordObj.text;
 
         // Pass information on effects 
@@ -759,6 +829,140 @@ document.addEventListener("click", () => {
         placeholderShown = false;
     }
 
+});
+
+////////////* KEYBOARD NAVIGATION /////////////
+
+// Physical keyboard support for typing and navigation
+document.addEventListener('keydown', (e) => {
+    // Don't interfere with input fields or textareas
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+        return;
+    }
+
+    // Letter keys (A-Z) - add to current word
+    if (e.key.match(/^[a-zA-Z]$/)) {
+        e.preventDefault();
+        currentTypedWord += e.key.toUpperCase();
+        updateCurrentTypedWord();
+
+        // Remove placeholder on first keypress
+        if (placeholderShown) {
+            const currentTypedEl = document.getElementById("currentTypedWord");
+            currentTypedEl.classList.remove("typed-word-placeholder");
+            currentTypedEl.removeAttribute("data-placeholder");
+            placeholderShown = false;
+        }
+    }
+
+    // Punctuation keys
+    const punctuationMap = {
+        '.': '.',
+        '!': '!',
+        '?': '?',
+        ',': ','
+    };
+
+    if (punctuationMap[e.key]) {
+        e.preventDefault();
+        const punctuation = punctuationMap[e.key];
+
+        // Add current word if exists
+        if (currentTypedWord.trim()) {
+            addWordToSentence(currentTypedWord.trim(), false);
+            currentTypedWord = "";
+        }
+
+        // Add punctuation
+        addWordToSentence(punctuation, false);
+        updateCurrentTypedWord();
+    }
+
+    // Space bar - add word to sentence
+    if (e.key === ' ') {
+        e.preventDefault();
+        if (currentTypedWord.trim() !== "") {
+            document.getElementById('spaceBtn').click();
+        }
+    }
+
+    // Enter key - play sentence
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('playBtn').click();
+    }
+
+    // Backspace - delete last character or word
+    if (e.key === 'Backspace') {
+        e.preventDefault();
+        if (currentTypedWord.length > 0) {
+            currentTypedWord = currentTypedWord.slice(0, -1);
+            updateCurrentTypedWord();
+        } else if (builtSentence.length > 0) {
+            builtSentence.pop();
+            updateCurrentSentenceDisplay();
+        }
+    }
+
+    // Escape - close popup
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        hideWordPopup();
+    }
+
+    // Tab - navigate through sentence words
+    if (e.key === 'Tab') {
+        const words = Array.from(document.querySelectorAll('.sentence-word:not([disabled])'));
+        if (words.length === 0) return;
+
+        e.preventDefault();
+
+        const currentFocus = document.activeElement;
+        const currentIndex = words.indexOf(currentFocus);
+
+        let nextIndex;
+        if (e.shiftKey) {
+            // Shift+Tab - go backwards
+            nextIndex = currentIndex <= 0 ? words.length - 1 : currentIndex - 1;
+        } else {
+            // Tab - go forwards
+            nextIndex = currentIndex >= words.length - 1 ? 0 : currentIndex + 1;
+        }
+
+        words[nextIndex].focus();
+    }
+
+    // Arrow keys for word navigation when a word is focused
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const words = Array.from(document.querySelectorAll('.sentence-word:not([disabled])'));
+        if (words.length === 0) return;
+
+        const currentFocus = document.activeElement;
+        if (!currentFocus.classList.contains('sentence-word')) return;
+
+        e.preventDefault();
+
+        const currentIndex = words.indexOf(currentFocus);
+        let nextIndex;
+
+        if (e.key === 'ArrowLeft') {
+            nextIndex = currentIndex <= 0 ? words.length - 1 : currentIndex - 1;
+        } else {
+            nextIndex = currentIndex >= words.length - 1 ? 0 : currentIndex + 1;
+        }
+
+        words[nextIndex].focus();
+    }
+
+    // Number keys for quick emotion selection (1-4)
+    if (e.key >= '1' && e.key <= '4') {
+        e.preventDefault();
+        const emotions = ['Relaxed', 'Excited', 'Sad', 'Angry'];
+        const emotion = emotions[parseInt(e.key) - 1];
+        if (builtSentence.length > 0) {
+            toggleEmotion(emotion);
+        }
+    }
 });
 
 

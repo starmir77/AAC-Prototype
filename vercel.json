@@ -10,6 +10,10 @@
       "use": "@vercel/node"
     },
     {
+      "src": "api/synthesize.js",
+      "use": "@vercel/node"
+    },
+    {
       "src": "index.html",
       "use": "@vercel/static"
     },
@@ -34,6 +38,10 @@
     {
       "source": "/api/speechMark",
       "destination": "/api/speechMark.js"
+    },
+    {
+      "source": "/api/synthesize",
+      "destination": "/api/synthesize.js"
     },
     {
       "source": "/",

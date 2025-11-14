@@ -42,66 +42,69 @@
     <div id="ipadContainer">
       <!-- Current Sentence Section -->
       <div id="iPad">
-        <section id="currentSentence">
-          <div id="emotionBtn-container">
-            <button class="emotion-Btn" id="relaxedBtn">Relaxed ☺️</button>
-            <button class="emotion-Btn" id="excitedBtn">Excited 😃</button>
-            <button class="emotion-Btn" id="sadBtn">Sad 😔</button>
-            <button class="emotion-Btn" id="angryBtn">Angry 😡</button>
+        <section id="currentSentence" aria-label="Current sentence and controls">
+          <div id="emotionBtn-container" role="group" aria-label="Emotion selection">
+            <button class="emotion-Btn" id="relaxedBtn" aria-pressed="false" aria-label="Apply relaxed emotion to sentence">Relaxed ☺️</button>
+            <button class="emotion-Btn" id="excitedBtn" aria-pressed="false" aria-label="Apply excited emotion to sentence">Excited 😃</button>
+            <button class="emotion-Btn" id="sadBtn" aria-pressed="false" aria-label="Apply sad emotion to sentence">Sad 😔</button>
+            <button class="emotion-Btn" id="angryBtn" aria-pressed="false" aria-label="Apply angry emotion to sentence">Angry 😡</button>
           </div>
-          <div id="sentenceWords">
+          <div id="sentenceWords" role="list" aria-label="Words in current sentence" aria-live="polite">
             <!-- Words user selects or submits will appear here -->
           </div>
           <!-- Current Word Being Typed (live feedback) -->
-          <div id="currentTypedWord" class="typed-word-placeholder">
+          <div id="currentTypedWord" class="typed-word-placeholder" aria-live="polite" aria-label="Current word being typed">
             <!-- Letters user is typing right now appear here -->
           </div>
           <!-- Play Button -->
-          <button id="playBtn"><img src="public/PlayButton.png" alt="Play"
+          <button id="playBtn" aria-label="Play sentence with speech synthesis"><img src="public/PlayButton.png" alt="Play"
               style="height: 30px; width: 35px;" /></button>
         </section>
 
         <!-- Typing Area (QWERTY Keyboard) -->
-        <section id="typingArea">
-          <div id="keyboard">
+        <section id="typingArea" aria-label="On-screen keyboard">
+          <div id="keyboard" role="group" aria-label="QWERTY keyboard letters and punctuation">
             <!-- Dinamically inserting QWERTY keys here -->
           </div>
-          <div id="typingControls">
-            <button id="spaceBtn"></button>
-            <button id="clearAllBtn">Clear All</button>
+          <div id="typingControls" role="group" aria-label="Keyboard controls">
+            <button id="spaceBtn" aria-label="Add space and submit word"></button>
+            <button id="clearAllBtn" aria-label="Clear all words and reset sentence">Clear All</button>
         </section>
       </div>
     </div>
 
     <!--Popup Menu (initially hidden) -->
-    <div id="wordPopup" class="popup hidden">
+    <div id="wordPopup" class="popup hidden" role="dialog" aria-label="Word effects editor" aria-modal="false">
       <div class="effect-container">
         <div class="top-content">
-          <p>Attention</p>
-          <button id="clearAllEffects">RESET</button>
+          <p id="attentionLabel">Attention</p>
+          <button id="clearAllEffects" aria-label="Reset all effects for this word">RESET</button>
         </div>
-        <hr class="divider">
-        <div class="buttons-container">
-          <button id="emphasizeBtn">Emphasize</button>
-        </div>
-      </div>
-      <div class="effect-container">
-        <p>Speed</p>
-        <hr class="divider">
-        <div class="buttons-container">
-          <button id="slowDownBtn">Slower</button>
-          <button id="speedUpBtn">Faster</button>
+        <hr class="divider" role="presentation">
+        <div class="buttons-container" role="group" aria-labelledby="attentionLabel">
+          <button id="emphasizeBtn" aria-pressed="false" aria-label="Toggle emphasis effect">Emphasize</button>
         </div>
       </div>
       <div class="effect-container">
-        <p>Pitch</p>
-        <hr class="divider">
-        <div class="buttons-container">
-          <button id="lowPitchBtn">Lower</button>
-          <button id="highPitchBtn">Higher</button>
+        <p id="speedLabel">Speed</p>
+        <hr class="divider" role="presentation">
+        <div class="buttons-container" role="group" aria-labelledby="speedLabel">
+          <button id="slowDownBtn" aria-pressed="false" aria-label="Make word slower">Slower</button>
+          <button id="speedUpBtn" aria-pressed="false" aria-label="Make word faster">Faster</button>
+        </div>
+      </div>
+      <div class="effect-container">
+        <p id="pitchLabel">Pitch</p>
+        <hr class="divider" role="presentation">
+        <div class="buttons-container" role="group" aria-labelledby="pitchLabel">
+          <button id="lowPitchBtn" aria-pressed="false" aria-label="Make pitch lower">Lower</button>
+          <button id="highPitchBtn" aria-pressed="false" aria-label="Make pitch higher">Higher</button>
         </div>
       </div>
     </div>
+
+    <!-- Screen reader announcements -->
+    <div id="sr-announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 
   </main>
